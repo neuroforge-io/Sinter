@@ -3,55 +3,108 @@
 from __future__ import annotations
 
 import os
+import runpy
 import subprocess
-import textwrap
+import sys
 from pathlib import Path
 
 import pytest
+
+import sinter
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @pytest.mark.parametrize(
-    ("version", "publish", "calls"),
-    [("0.5.4rc2.dev0", "false", 0), ("0.5.4rc1", "false", 0), ("0.5.4", "true", 1)],
+    ("version", "lookup_status", "publish", "calls"),
+    [
+        ("0.5.4rc2.dev0", 1, "false", 0),
+        ("0.5.4rc1", 1, "false", 0),
+        ("0.5.4.dev1", 1, "false", 0),
+        ("0.5.4a1", 1, "false", 0),
+        ("0.5.4b1", 1, "false", 0),
+        ("0.5.4.post1", 1, "false", 0),
+        ("0.5.4+local", 1, "false", 0),
+        ("0.5.4\n", 1, "false", 0),
+        ("0.5.4", 1, "true", 1),
+        ("0.5.4", 0, "false", 1),
+    ],
 )
 def test_actual_release_plan_skips_unqualified_versions(
-    tmp_path: Path, version: str, publish: str, calls: int
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    version: str,
+    lookup_status: int,
+    publish: str,
+    calls: int,
 ) -> None:
-    workflow = (ROOT / ".github/workflows/release.yml").read_text()
-    block = workflow.split("        run: |\n", 1)[1].split("  quality:\n", 1)[0]
-    command = textwrap.dedent(block)
-    package = tmp_path / "src/sinter"
-    package.mkdir(parents=True)
-    (package / "__init__.py").write_text(f"__version__ = {version!r}\n")
-    executables = tmp_path / "bin"
-    executables.mkdir()
-    gh = executables / "gh"
-    gh.write_text('#!/bin/sh\nprintf "%s\\n" "$*" >> "$GH_CALLS"\nexit 1\n')
-    gh.chmod(0o755)
+    workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
+    plan = workflow.split("  quality:\n", 1)[0]
+    command = plan.split("        run: ", 1)[1].strip()
+    assert command.split() == ["python", "tools/release_plan.py"]
     output = tmp_path / "output"
-    call_log = tmp_path / "calls"
-    env = {
-        **os.environ,
-        "PATH": f"{executables}:{os.environ['PATH']}",
-        "GITHUB_OUTPUT": str(output),
-        "GH_CALLS": str(call_log),
-        "GITHUB_REPOSITORY": "neuroforge-io/Sinter",
-    }
+    output.write_text("existing=value\n", encoding="utf-8")
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    monkeypatch.setenv("GITHUB_REPOSITORY", "neuroforge-io/Sinter")
+    monkeypatch.setattr(sinter, "__version__", version)
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    actual_calls = []
+
+    def lookup(command: list[str], **kwargs: object) -> subprocess.CompletedProcess:
+        actual_calls.append(command)
+        assert kwargs == {
+            "stdout": subprocess.DEVNULL,
+            "stderr": subprocess.DEVNULL,
+            "check": False,
+            "timeout": 30,
+        }
+        return subprocess.CompletedProcess(command, lookup_status)
+
+    monkeypatch.setattr(subprocess, "run", lookup)
+    runpy.run_path(str(ROOT / command.split()[1]), run_name="__main__")
+    assert output.read_text(encoding="utf-8") == (
+        f"existing=value\ntag=v{version}\npublish={publish}\n"
+    )
+    assert len(actual_calls) == calls
+    if calls:
+        assert actual_calls == [
+            ["gh", "release", "view", f"v{version}", "--repo", "neuroforge-io/Sinter"]
+        ]
+
+
+def test_source_plan_reads_its_checkout_without_a_shell(tmp_path: Path) -> None:
+    checkout = tmp_path / "checkout"
+    script = checkout / "tools/release_plan.py"
+    script.parent.mkdir(parents=True)
+    script.write_bytes((ROOT / "tools/release_plan.py").read_bytes())
+    package = checkout / "src/sinter"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "__version__ = '0.5.4rc3.dev0'\n", encoding="utf-8"
+    )
+    elsewhere = tmp_path / "elsewhere"
+    alternate = elsewhere / "sinter"
+    alternate.mkdir(parents=True)
+    (alternate / "__init__.py").write_text(
+        "__version__ = '99.99.99'\n", encoding="utf-8"
+    )
+    output = tmp_path / "output"
     result = subprocess.run(
-        ["bash", "-e", "-c", command],
-        cwd=tmp_path,
-        env=env,
+        [sys.executable, str(script)],
+        cwd=elsewhere,
+        env={
+            **os.environ,
+            "PATH": str(tmp_path / "no-shell-or-gh"),
+            "PYTHONPATH": str(elsewhere),
+            "GITHUB_OUTPUT": str(output),
+            "GITHUB_REPOSITORY": "neuroforge-io/Sinter",
+        },
         capture_output=True,
         text=True,
         timeout=10,
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    values = dict(line.split("=", 1) for line in output.read_text().splitlines())
-    assert values == {"tag": f"v{version}", "publish": publish}
-    actual_calls = call_log.read_text().splitlines() if call_log.exists() else []
-    assert len(actual_calls) == calls
-    if calls:
-        assert actual_calls == [f"release view v{version} --repo neuroforge-io/Sinter"]
+    assert output.read_text(encoding="utf-8") == (
+        "tag=v0.5.4rc3.dev0\npublish=false\n"
+    )

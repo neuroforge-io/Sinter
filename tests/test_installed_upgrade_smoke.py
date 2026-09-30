@@ -43,14 +43,30 @@ def arguments(tmp_path, version="0.5.4rc1"):
 
 def permit_disposable_fixture(monkeypatch):
     """Simulate the sandbox guard without ever invoking an installer."""
-    monkeypatch.setattr(upgrade.os, "geteuid", lambda: 0)
+    monkeypatch.setattr(upgrade.os, "geteuid", lambda: 0, raising=False)
     original_is_file = Path.is_file
     monkeypatch.setattr(
         Path,
         "is_file",
-        lambda path: True if str(path) == "/.dockerenv" else original_is_file(path),
+        lambda path: True if path == Path("/.dockerenv") else original_is_file(path),
     )
     monkeypatch.setattr(upgrade, "installed_version", lambda: "")
+
+
+def test_unqualified_installer_rejection_runs_without_host_geteuid(
+    monkeypatch, tmp_path
+):
+    monkeypatch.delattr(upgrade.os, "geteuid", raising=False)
+    args = arguments(tmp_path)
+    permit_disposable_fixture(monkeypatch)
+    monkeypatch.setattr(
+        upgrade.subprocess,
+        "run",
+        lambda *args, **kwargs: pytest.fail("Unqualified package reached dpkg"),
+    )
+    with pytest.raises(ValueError, match="published checksum"):
+        upgrade.qualify(args)
+    assert not args.output.exists()
 
 
 @pytest.mark.parametrize("version", ["0.5.3", "0.5.4rc1"])

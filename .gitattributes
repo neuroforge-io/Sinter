@@ -6,3 +6,5 @@
 *.sh text eol=lf
 *.command text eol=lf
 *.bat text eol=crlf
+# Verbatim upstream contract fixture with a pinned byte digest.
+tests/fixtures/public_native_model_api_contract.v1.json text eol=lf
