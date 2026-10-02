@@ -6,11 +6,17 @@ import copy
 import hashlib
 import io
 import json
+import os
+import socket
+import socketserver
 import subprocess
 import sys
 import tarfile
+import tempfile
 import threading
 import time
+from contextlib import closing
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 
 import pytest
@@ -19,12 +25,109 @@ from tools import rc4_installed_recovery as producer
 from tools import rc4_installed_recovery_contract as contract
 
 
-def removal_observation():
-    """An ordinary reaped child exercises ownership, never an installed package."""
+def finite_parent_cleanup(process, row):
+    """Fictional group receipt for a fixture-owned constant leaf program only."""
+    if (
+        type(process.pid) is not int
+        or process.pid <= 0
+        or type(row.get("pid")) is not int
+        or row["pid"] != process.pid
+    ):
+        raise AssertionError("A finite fixture child must match its owned parent.")
+    code = process.poll()
+    row["forced_cleanup"] = code is None
+    if code is None:
+        process.kill()
+        code = process.wait(timeout=2)
+    if type(code) is not int:
+        raise AssertionError("A finite fixture child must already be reaped.")
+    row.update(exit_code=code, owned_group_remaining=False)
+
+
+@pytest.fixture
+def finite_child_command(monkeypatch):
+    """Capture real finite child bytes without claiming Windows group ownership."""
     from tools import installed_native_menu as menu
 
+    actual = menu.command
+    if not hasattr(menu.native.os, "killpg"):
+        # Only the constant leaf program below uses this injected receipt.
+        # Linux keeps the real process-group observer. Installed qualification
+        # continues to use its unchanged Linux observer on every platform.
+        monkeypatch.setattr(menu.native, "stop_process", finite_parent_cleanup)
+
+    def observe(rows, *, stdout=b"", stderr=b"", **kwargs):
+        assert type(stdout) is bytes and type(stderr) is bytes
+        code = (
+            "import os;os.write(1," + repr(stdout) + ");os.write(2," + repr(stderr) + ")"
+        )
+        return actual([sys.executable, "-I", "-S", "-B", "-c", code], rows, **kwargs)
+
+    return observe
+
+
+@pytest.fixture
+def short_relay_runtime():
+    # macOS's per-test pytest directory can exceed the Unix socket path bound.
+    with tempfile.TemporaryDirectory(
+        prefix="sinter-relay-", dir="/tmp" if os.name == "posix" else None
+    ) as directory:
+        yield Path(directory)
+
+
+@pytest.mark.parametrize(
+    "code,pid,process_pid",
+    [
+        (False, 12345, 12345),
+        (0.0, 12345, 12345),
+        (0, 12346, 12345),
+        (0, 12345.0, 12345),
+        (0, 12345, 12345.0),
+        (0, True, 1),
+        (0, 1, True),
+        (0, 0, 0),
+        (0, -1, -1),
+    ],
+)
+def test_finite_fixture_cleanup_refuses_invalid_exit_or_parent(code, pid, process_pid):
+    process = SimpleNamespace(pid=process_pid, poll=lambda: code)
+    row = {"pid": pid}
+    with pytest.raises(AssertionError, match="finite fixture child"):
+        finite_parent_cleanup(process, row)
+    assert "exit_code" not in row and "owned_group_remaining" not in row
+
+
+def test_finite_fixture_timeout_requires_kill_and_bounded_reap():
+    calls = []
+    process = SimpleNamespace(
+        pid=12345,
+        poll=lambda: None,
+        kill=lambda: calls.append("kill"),
+        wait=lambda timeout: calls.append(("wait", timeout)) or -9,
+    )
+    row = {"pid": process.pid}
+    finite_parent_cleanup(process, row)
+    assert calls == ["kill", ("wait", 2)]
+    assert row["exit_code"] == -9 and row["forced_cleanup"] is True
+
+
+def test_finite_fixture_capture_without_process_group_api(monkeypatch, request):
+    from tools import installed_native_menu as menu
+    from tools.installed_native_entry_contract import stream_bytes
+
+    monkeypatch.delattr(menu.native.os, "killpg", raising=False)
+    command = request.getfixturevalue("finite_child_command")
     rows = []
-    menu.command([sys.executable, "-I", "-S", "-B", "-c", "pass"], rows)
+    code, raw = command(rows, stdout=b"finite actual bytes\n", stderr=b"\xff diagnostic")
+    assert code == 0 and raw == b"finite actual bytes\n"
+    assert rows[-1]["streams_complete"] is True
+    assert stream_bytes(rows[-1]["stderr"]) == b"\xff diagnostic"
+
+
+def removal_observation(command):
+    """A finite child's bytes feed a projected contract receipt, never dpkg."""
+    rows = []
+    command(rows)
     row = rows[-1]
     row["argv"] = ["dpkg", "-r", "sinter"]
     return row, {"package_state": "absent", "remaining_paths": [], "passed": True}
@@ -34,8 +137,8 @@ def removal_observation():
     "change",
     ["missing", "null", "wrong_hash", "unknown_stream_field", "wrong_truncation"],
 )
-def test_removal_requires_complete_actual_stdout(change):
-    row, state = removal_observation()
+def test_removal_requires_complete_actual_stdout(change, finite_child_command):
+    row, state = removal_observation(finite_child_command)
     contract.validate_package_removal(0, row, state, [row])
     changed = copy.deepcopy(row)
     if change == "missing":
@@ -53,27 +156,14 @@ def test_removal_requires_complete_actual_stdout(change):
         contract.validate_package_removal(0, changed, state, [changed])
 
 
-def test_removal_preserves_nonempty_progress_and_exact_known_warning():
+def test_removal_preserves_nonempty_progress_and_exact_known_warning(
+    finite_child_command,
+):
     from tools import installed_native_entry_contract as native
-    from tools import installed_native_menu as menu
 
     progress = b"Removing sinter (fictional ordinary child observation) ...\n"
     rows = []
-    menu.command(
-        [
-            sys.executable,
-            "-I",
-            "-S",
-            "-B",
-            "-c",
-            "import os;os.write(1,"
-            + repr(progress)
-            + ");os.write(2,"
-            + repr(contract.REMOVAL_NOTICE)
-            + ")",
-        ],
-        rows,
-    )
+    finite_child_command(rows, stdout=progress, stderr=contract.REMOVAL_NOTICE)
     # Only the record's argv is projected; this never executes dpkg or installs.
     row = rows[-1]
     row["argv"] = ["dpkg", "-r", "sinter"]
@@ -98,8 +188,10 @@ def test_removal_preserves_nonempty_progress_and_exact_known_warning():
         ("cleanup_error_type", "InertCleanupFault"),
     ],
 )
-def test_removal_requires_shared_strict_process_ownership(field, value):
-    row, state = removal_observation()
+def test_removal_requires_shared_strict_process_ownership(
+    field, value, finite_child_command
+):
+    row, state = removal_observation(finite_child_command)
     contract.validate_package_removal(0, row, state, [row])
     changed = copy.deepcopy(row)
     if value is None:
@@ -113,8 +205,8 @@ def test_removal_requires_shared_strict_process_ownership(field, value):
 @pytest.mark.parametrize(
     "change", ["missing", "different", "duplicate", "wrong_argv", "nonobject", "bound"]
 )
-def test_removal_is_bound_to_its_unique_actual_command(change):
-    row, state = removal_observation()
+def test_removal_is_bound_to_its_unique_actual_command(change, finite_child_command):
+    row, state = removal_observation(finite_child_command)
     commands = [copy.deepcopy(row)]
     if change == "missing":
         commands.clear()
@@ -542,7 +634,7 @@ def test_raw_conservation_guard_precedes_any_reader_and_does_not_repair(tmp_path
     output.mkdir()
     (output / "process").mkdir()
     baseline = seed(runtime / "data")["snapshot"]
-    with sqlite3.connect(runtime / "data/workspace.sqlite3") as db:
+    with closing(sqlite3.connect(runtime / "data/workspace.sqlite3")) as db, db:
         db.execute("PRAGMA user_version=0")
     lifecycle = producer.InstalledLifecycle.__new__(producer.InstalledLifecycle)
     lifecycle.runtime, lifecycle.output, lifecycle.profile, lifecycle.baseline = (
@@ -556,7 +648,7 @@ def test_raw_conservation_guard_precedes_any_reader_and_does_not_repair(tmp_path
         lifecycle.admission("run-1")
     assert contract.equal(snapshot(runtime / "data"), before)
     assert (
-        json.loads((output / "process/run-1.before-reader.json").read_text()) == before
+        json.loads((output / "process/run-1.before-reader.json").read_bytes()) == before
     )
     assert before["databases"]["workspace.sqlite3"]["metadata"]["user_version"] == 0
 
@@ -735,28 +827,17 @@ def scoped_lifecycle(tmp_path):
 
 
 def test_cli_cleanup_fault_retains_actual_nonutf8_diagnostics_and_first_admission(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, finite_child_command
 ):
     from tools import installed_native_menu as menu
 
     lifecycle, before = scoped_lifecycle(tmp_path)
-    actual = menu.command
+    actual = finite_child_command
     called = []
 
     def failed(argv, rows, **kw):
         called.append(list(map(str, argv)))
-        actual(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                "-B",
-                "-c",
-                "import os;os.write(2,b'\\xff owned CLI diagnostic\\n')",
-            ],
-            rows,
-            **kw,
-        )
+        actual(rows, stderr=b"\xff owned CLI diagnostic\n", **kw)
         rows[-1]["cleanup_error_type"] = "RuntimeError"
         raise RuntimeError("owned cleanup observation failed")
 
@@ -777,31 +858,26 @@ def test_cli_cleanup_fault_retains_actual_nonutf8_diagnostics_and_first_admissio
     ).exists()
 
 
-def test_cli_record_change_refuses_before_any_next_reader(tmp_path, monkeypatch):
+def test_cli_record_change_refuses_before_any_next_reader(
+    tmp_path, monkeypatch, finite_child_command
+):
     import sqlite3
 
     from tools import installed_native_menu as menu
     from tools.rc4_recovery_worker import snapshot
 
     lifecycle, before = scoped_lifecycle(tmp_path)
-    actual = menu.command
+    actual = finite_child_command
     called = []
 
     def changed(argv, rows, **kw):
         called.append(list(map(str, argv)))
         result = actual(
-            [
-                sys.executable,
-                "-I",
-                "-S",
-                "-B",
-                "-c",
-                'print(\'{"ok":true,"version":"fictional-version"}\')',
-            ],
-            rows,
-            **kw,
+            rows, stdout=b'{"ok":true,"version":"fictional-version"}\n', **kw
         )
-        with sqlite3.connect(lifecycle.runtime / "data/workspace.sqlite3") as db:
+        with closing(
+            sqlite3.connect(lifecycle.runtime / "data/workspace.sqlite3")
+        ) as db, db:
             db.execute("PRAGMA application_id=987")
         return result
 
@@ -830,21 +906,11 @@ def test_cli_record_change_refuses_before_any_next_reader(tmp_path, monkeypatch)
         contract.REMOVAL_NOTICE + b"extra\n",
     ],
 )
-def test_exact_removal_notice_never_hides_other_actual_bytes(tmp_path, diagnostic):
-    from tools import installed_native_menu as menu
-
+def test_exact_removal_notice_never_hides_other_actual_bytes(
+    tmp_path, diagnostic, finite_child_command
+):
     rows = []
-    menu.command(
-        [
-            sys.executable,
-            "-I",
-            "-S",
-            "-B",
-            "-c",
-            "import os;os.write(2," + repr(diagnostic) + ")",
-        ],
-        rows,
-    )
+    finite_child_command(rows, stderr=diagnostic)
     # Ordinary finite child bytes exercise the diagnostic predicate only, not dpkg.
     rows[-1]["argv"] = ["dpkg", "-r", "sinter"]
     state = {"package_state": "absent", "remaining_paths": [], "passed": True}
@@ -889,15 +955,43 @@ def test_cleanup_id_admission_requires_full_successful_create(raw, exit_code, re
             contract.admitted_create(row, raw)
 
 
-def test_actual_unix_partial_request_worker_is_closed_before_ownership_pass(tmp_path):
-    import socket
+@pytest.mark.parametrize("unix_api", ["platform", "without-unix"])
+def test_actual_partial_request_worker_is_closed_before_ownership_pass(
+    short_relay_runtime, monkeypatch, unix_api
+):
+    from tools import installed_workflow_browser as transport
 
-    relay = producer.owned_inner_relay(tmp_path)
+    if unix_api == "without-unix":
+        monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+    unix = hasattr(socket, "AF_UNIX")
+    if not unix:
+        # Exercise the same ownership wrapper and partial-request handler over
+        # an actual loopback socket. This does not qualify an installed relay.
+        class LoopbackInnerRelay(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+
+            def __init__(self, root):
+                self.root, self.port = root, 0
+                super().__init__(("127.0.0.1", 0), transport.InnerRequest)
+
+            def server_close(self):
+                # The Unix owner shuts down every tracked request first. This
+                # test-only TCP adapter also releases each accepted descriptor.
+                with self.request_lock:
+                    requests = list(self.requests)
+                for request in requests:
+                    request.close()
+                super().server_close()
+
+        monkeypatch.setattr(transport, "InnerRelay", LoopbackInnerRelay)
+    relay = producer.owned_inner_relay(short_relay_runtime)
     thread = threading.Thread(target=relay.serve_forever, daemon=True)
     thread.start()
-    client = socket.socket(socket.AF_UNIX)
+    client = socket.socket(socket.AF_UNIX if unix else socket.AF_INET)
     try:
-        client.connect(str(tmp_path / "relay.sock"))
+        client.connect(
+            str(short_relay_runtime / "relay.sock") if unix else relay.server_address
+        )
         client.sendall(b"GET /api/state HTTP/1.1\r\n")
         deadline = time.monotonic() + 2
         while relay.idle() and time.monotonic() < deadline:
@@ -916,7 +1010,17 @@ def test_actual_unix_partial_request_worker_is_closed_before_ownership_pass(tmp_
             relay.shutdown()
             relay.server_close()
             thread.join(timeout=2)
-        (tmp_path / "relay.sock").unlink(missing_ok=True)
+        (short_relay_runtime / "relay.sock").unlink(missing_ok=True)
+
+
+def test_inner_relay_refuses_missing_unix_transport(tmp_path, monkeypatch):
+    from tools import installed_workflow_browser as transport
+
+    monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+    with pytest.raises(
+        ValueError, match="Installed Linux qualification needs Unix sockets"
+    ):
+        transport.InnerRelay(tmp_path)
 
 
 def test_inner_ui_observations_are_bound_to_exact_complete_rpc_results(tmp_path):

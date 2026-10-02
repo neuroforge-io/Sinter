@@ -75,6 +75,10 @@ class TrackedRequests:
                 pass
             except BaseException as exc:
                 self.close_failures.append("socket-shutdown: " + str(exc))
+            try:
+                channel.close()
+            except BaseException as exc:
+                self.close_failures.append("socket-close: " + str(exc))
         try:
             self.server_close()
         except BaseException as exc:

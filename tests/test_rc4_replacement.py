@@ -6,9 +6,11 @@ import base64
 import copy
 import io
 import json
+import os
 import socket
 import stat
 import sys
+import tempfile
 import threading
 import time
 from pathlib import Path, PurePosixPath
@@ -19,6 +21,14 @@ import pytest
 from tools import rc4_replacement as producer
 from tools import rc4_replacement_contract as contract
 from tools import rc4_replacement_probe as probe
+
+
+@pytest.fixture
+def short_bridge_runtime():
+    with tempfile.TemporaryDirectory(
+        prefix="sinter-bridge-", dir="/tmp" if os.name == "posix" else None
+    ) as directory:
+        yield Path(directory)
 
 
 def saved_workspace(tmp_path):
@@ -614,6 +624,56 @@ def test_actual_host_relay_closes_idle_preconnect_workers_and_listener(tmp_path)
         relay.close_owned()
 
 
+@pytest.mark.parametrize("shutdown_error", [None, OSError, RuntimeError])
+@pytest.mark.parametrize("close_error", [None, OSError, RuntimeError])
+def test_owned_socket_close_preserves_faults_and_unfinished_ownership(
+    monkeypatch, shutdown_error, close_error
+):
+    class Channel:
+        def __init__(self, faulty):
+            self.faulty, self.calls = faulty, []
+
+        def shutdown(self, how):
+            assert how == socket.SHUT_RDWR
+            self.calls.append("shutdown")
+            if self.faulty and shutdown_error:
+                raise shutdown_error("first socket shutdown failure")
+
+        def close(self):
+            self.calls.append("close")
+            if self.faulty and close_error:
+                raise close_error("later socket close failure")
+
+    relay = probe.TrackedRequests.__new__(probe.TrackedRequests)
+    relay.owned_lock = threading.Lock()
+    faulty, other = Channel(True), Channel(False)
+    relay.owned_sockets = {faulty, other}
+    relay.close_failures = ["earlier cleanup failure"]
+    completed = []
+
+    class Worker:
+        def join(self, timeout):
+            completed.append(("worker-join", timeout))
+            relay.owned_workers.discard(self)
+
+    relay.owned_workers = {Worker()}
+    relay.server_close = lambda: completed.append("server-close")
+    ticks = iter((0, 0, 6, 6))
+    monkeypatch.setattr(probe.time, "monotonic", lambda: next(ticks))
+    monkeypatch.setattr(probe.time, "sleep", lambda duration: None)
+    assert relay.close_owned() == (0, 2)
+    assert faulty.calls == other.calls == ["shutdown", "close"]
+    assert completed == ["server-close", ("worker-join", 0)]
+    expected = ["earlier cleanup failure"]
+    if shutdown_error is RuntimeError:
+        expected.append("socket-shutdown: first socket shutdown failure")
+    if close_error:
+        expected.append("socket-close: later socket close failure")
+    assert relay.close_failures == expected
+    # Only an actual worker's finally may remove an owned accepted socket.
+    assert relay.owned_sockets == {faulty, other}
+
+
 def test_host_collector_replayed_response_refuses_before_browser(tmp_path, monkeypatch):
     bridge, _process, _expected, _workspace, _folder, runtime = mapped_bridge(
         tmp_path, monkeypatch
@@ -1189,7 +1249,7 @@ def test_ui_primary_error_survives_all_owned_cleanup_attempts(
     assert diagnostics["cleanup_failures"]
 
 
-@pytest.mark.parametrize("cleanup", ["shutdown", "owned-close", "both"])
+@pytest.mark.parametrize("cleanup", ["shutdown", "owned-close", "both", "socket-close"])
 def test_host_primary_error_survives_relay_cleanup_and_publishes_response(
     tmp_path, monkeypatch, cleanup
 ):
@@ -1237,7 +1297,11 @@ def test_host_primary_error_survives_relay_cleanup_and_publishes_response(
         close_failures = []
 
         def __init__(self, runtime):
-            pass
+            self.close_failures = (
+                ["socket-close: later-host-socket-close-error"]
+                if cleanup == "socket-close"
+                else []
+            )
 
         def serve_forever(self):
             pass
@@ -1272,6 +1336,10 @@ def test_host_primary_error_survives_relay_cleanup_and_publishes_response(
         diagnostics["failure"] == "first-host-error" and diagnostics["cleanup_failures"]
     )
     assert calls == ["shutdown", "owned-close"]
+    if cleanup == "socket-close":
+        assert diagnostics["cleanup_failures"] == [
+            "socket-close: later-host-socket-close-error"
+        ]
 
 
 @pytest.mark.parametrize("name", ["host", "ui", "inner"])
@@ -1447,12 +1515,11 @@ def test_known_warning_does_not_discharge_actual_status_or_path_absence(
         contract.validate_filesystem(receipt, package, prior, folder)
 
 
-@pytest.mark.parametrize("cleanup", ["shutdown", "owned-close"])
+@pytest.mark.parametrize("cleanup", ["shutdown", "owned-close", "socket-close"])
 def test_inner_host_failure_keeps_first_error_and_publishes_bridge(
-    tmp_path, monkeypatch, cleanup
+    tmp_path, monkeypatch, cleanup, short_bridge_runtime
 ):
-    runtime, output = tmp_path / "bridge", tmp_path / "run"
-    runtime.mkdir()
+    runtime, output = short_bridge_runtime, tmp_path / "run"
     output.mkdir()
     calls = []
 
@@ -1461,6 +1528,11 @@ def test_inner_host_failure_keeps_first_error_and_publishes_bridge(
 
         def __init__(self, directory):
             (directory / "relay.sock").write_bytes(b"inert owned socket marker")
+            self.close_failures = (
+                ["socket-close: later-inner-socket-close-error"]
+                if cleanup == "socket-close"
+                else []
+            )
 
         def serve_forever(self):
             pass
@@ -1513,6 +1585,10 @@ def test_inner_host_failure_keeps_first_error_and_publishes_bridge(
     assert diagnostics["cleanup_failures"]
     assert calls == ["publish-once", "shutdown", "owned-close"]
     assert not (runtime / "relay.sock").exists()
+    if cleanup == "socket-close":
+        assert diagnostics["cleanup_failures"] == [
+            "socket-close: later-inner-socket-close-error"
+        ]
 
 
 @pytest.mark.parametrize(
