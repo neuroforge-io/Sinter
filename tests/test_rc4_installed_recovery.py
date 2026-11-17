@@ -987,6 +987,16 @@ def test_actual_unix_partial_request_worker_is_closed_before_ownership_pass(
         (tmp_path / "relay.sock").unlink(missing_ok=True)
 
 
+def test_inner_relay_refuses_missing_unix_transport(tmp_path, monkeypatch):
+    from tools import installed_workflow_browser as transport
+
+    monkeypatch.delattr(socket, "AF_UNIX", raising=False)
+    with pytest.raises(
+        ValueError, match="Installed Linux qualification needs Unix sockets"
+    ):
+        transport.InnerRelay(tmp_path)
+
+
 def test_inner_ui_observations_are_bound_to_exact_complete_rpc_results(tmp_path):
     from tools.rc4_recovery_worker import seed
 
