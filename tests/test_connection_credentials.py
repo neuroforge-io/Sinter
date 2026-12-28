@@ -15,6 +15,8 @@ from sinter.preferences import Preferences
 def credentials(tmp_path, monkeypatch):
     for name in ("NEUROFORGE_API_KEY", "NEUROFORGE_BASE_URL", "SINTER_API_KEY"):
         monkeypatch.delenv(name, raising=False)
+    # Exercise the explicit authenticated path even with keyless auto discovery.
+    monkeypatch.setenv("NEUROFORGE_MODEL", "neuroforge/erais-turbo")
     key_file = tmp_path / "fictional-key"
     key_file.write_text("NEUROFORGE_API_KEY=fictional-saved-key\n")
     monkeypatch.setattr(client, "_KEY_FILE", key_file)
@@ -121,3 +123,10 @@ def test_authorized_request_cannot_follow_redirect(credentials, status):
             client.list_models()
     assert len(requests) == 1
     assert requests[0].get_header("Authorization") == "Bearer fictional-saved-key"
+
+@pytest.mark.parametrize("ui", [False, True], ids=["cli", "ui"])
+@pytest.mark.parametrize("model", [client.AUTO_MODEL, *client.FREE_MODELS])
+def test_public_discovery_never_reads_keys(credentials, monkeypatch, ui, model):
+    monkeypatch.setenv("NEUROFORGE_MODEL", model)
+    with patch.object(client, "destination_key", side_effect=AssertionError("key read")):
+        assert "Authorization" not in request_headers(credentials, ui)

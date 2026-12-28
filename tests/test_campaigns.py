@@ -902,6 +902,7 @@ def test_future_dated_user_marked_eligibility_evidence_stays_unresolved():
 ])
 def test_complete_freeform_source_record_is_never_presented_as_verified(status, label):
     document = campaign()
+    document["requirements"][0]["checked_at"] = date.today().isoformat()
     document["requirements"][0].update(status=status)
     report = campaigns.prepare(document)
     rendered = report["markdown"]
@@ -909,13 +910,14 @@ def test_complete_freeform_source_record_is_never_presented_as_verified(status, 
     assert "Applicant evidence (user-entered; unverified):" in rendered
     assert "Source wording (user-entered; unverified):" in rendered
     assert "User-entered source link; not checked by Sinter" in rendered
-    assert "Date checked (user-entered): 2026-09-12" in rendered
+    assert "Date checked (user-entered): " + document["requirements"][0]["checked_at"] in rendered
     assert "Supported · human checked" not in rendered
     assert "Not supported · human checked" not in rendered
 
 
 def test_complete_entered_checks_never_become_an_eligibility_determination():
     document = campaign()
+    document["requirements"][0]["checked_at"] = date.today().isoformat()
     closing = date.today() + timedelta(days=14)
     source_id = campaigns.validate(document)["sources"][0]["id"]
     document["sources"][0]["checked_at"] = date.today().isoformat()
@@ -949,6 +951,7 @@ def test_complete_entered_checks_never_become_an_eligibility_determination():
 
 def test_clarification_and_not_met_are_distinct_and_retained():
     document = campaign()
+    document["requirements"][0]["checked_at"] = date.today().isoformat()
     original = document["requirements"][0]
     document["requirements"] = [{**original, "status": "clarification"},
                                 {**original, "status": "not_met"}]
