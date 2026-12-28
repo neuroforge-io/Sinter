@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
@@ -23,7 +24,7 @@ def main(argv: list[str] | None = None) -> None:
     args = browser_arguments(__doc__, argv)
     from playwright.sync_api import expect, sync_playwright
 
-    artifacts = ROOT / 'browser-artifacts'
+    artifacts = Path(os.environ.get('SINTER_BROWSER_ARTIFACTS', ROOT / 'browser-artifacts'))
     artifacts.mkdir(exist_ok=True)
     errors, external = [], []
     with tempfile.TemporaryDirectory(prefix='sinter-studio-') as temporary:
@@ -43,8 +44,9 @@ def main(argv: list[str] | None = None) -> None:
         try:
             with patch.object(client, 'search', side_effect=AssertionError('Unexpected remote search')), \
                  patch.object(client, 'chat', side_effect=AssertionError('Unexpected remote model')), \
-                 patch.object(speech, 'capabilities', return_value={'available': True, 'notice': 'Test engine available'}), \
-                 patch.object(speech, 'transcribe_upload', return_value=transcript) as recogniser, sync_playwright() as playwright:
+                 patch.object(speech, 'capabilities', return_value={'available': True, 'notice': 'Test engine available',
+                    'backends': [{'id': 'faster-whisper', 'installed': True, 'network_required': False, 'models': ['base']} ]}), \
+                 patch.object(speech, 'transcribe', return_value=transcript) as recogniser, sync_playwright() as playwright:
                 browser = launch_chromium(playwright, args.chromium)
                 context = browser.new_context(viewport={'width': 1440, 'height': 1000}, reduced_motion='reduce')
                 page = context.new_page()
@@ -77,13 +79,18 @@ def main(argv: list[str] | None = None) -> None:
                 page.get_by_label('Project name', exact=True).fill('Review test')
                 expect(page.get_by_label('Project name', exact=True)).to_have_value('Review test')
                 page.get_by_text('Start with an audio recording (optional)', exact=True).click()
+                expect(page.get_by_label('Recognition backend', exact=True)).to_have_value('faster-whisper')
                 page.get_by_label('Meeting recording', exact=True).set_input_files(str(recording))
-                page.get_by_role('button', name='Transcribe on this computer').click()
+                page.get_by_role('button', name='Transcribe with the selected backend').click()
+                expect(page.get_by_text('Choose a non-empty recording and confirm permission.', exact=True)).to_be_visible()
                 assert not recogniser.called, 'Recording processed before permission'
                 page.get_by_role('checkbox', name='I have permission to process this recording', exact=False).check()
-                page.get_by_role('button', name='Transcribe on this computer').click()
+                page.get_by_role('button', name='Transcribe with the selected backend').click()
                 review = page.get_by_role('region', name='Review the recording')
                 expect(review).to_be_visible(timeout=10000)
+                recogniser.assert_called_once()
+                assert recogniser.call_args.kwargs['consent'] is True
+                assert recogniser.call_args.kwargs['backend'] == 'faster-whisper'
                 expect(review).to_contain_text('Check the negation')
                 expect(page.get_by_label('Local recording playback', exact=True)).to_be_visible()
                 page.get_by_text('Label this passage after listening', exact=True).click()
