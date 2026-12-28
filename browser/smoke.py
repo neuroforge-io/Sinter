@@ -97,7 +97,7 @@ def main():
         page.get_by_text('Optional AI drafting uses your configured connection',exact=False).wait_for()
         # Normal catalogue Open must reveal and focus the current editor itself.
         page.set_viewport_size({'width':390,'height':844})
-        page.evaluate('scrollTo(0,0)')
+        page.evaluate("scrollTo({top: 0, left: 0, behavior: 'instant'})")
         page.get_by_role('button',name='Open project',exact=True).click()
         opened_project=page.get_by_label('Project name',exact=True)
         page.wait_for_function('(id)=>document.activeElement.id===id',arg=opened_project.get_attribute('id'))
@@ -204,7 +204,8 @@ def main():
                 page.get_by_role('button',name=f'Switch to {theme} theme',exact=True).click()
             page.wait_for_function('(theme)=>document.documentElement.dataset.theme===theme',arg=theme)
             stop.wait_for(state='hidden',timeout=30000)
-            page.evaluate('scrollTo(0,0)')
+            page.evaluate("scrollTo({top: 0, left: 0, behavior: 'instant'})")
+            assert page.evaluate('scrollY') == 0
             page.screenshot(path=str(args.output/f'garden-{theme}-390-viewport.png'))
             heading=page.get_by_role('heading',name='Prepare a report from your notes.',exact=True).bounding_box()
             field=project.bounding_box()
@@ -232,7 +233,7 @@ def main():
         project_summary.focus();page.keyboard.press('Space')
         assert not project_details.evaluate('(element)=>element.open')
         page.set_viewport_size({'width':1440,'height':1000})
-        page.evaluate('scrollTo(0,0)')
+        page.evaluate("scrollTo({top: 0, left: 0, behavior: 'instant'})")
         page.screenshot(path=str(args.output/'garden-dark-desktop-viewport.png'))
         page.get_by_role('button',name='Switch to light theme',exact=True).click()
         page.wait_for_function("document.documentElement.dataset.theme==='light'")
@@ -292,7 +293,7 @@ def main():
         assert not backups.evaluate('(element)=>element.open')
         page.screenshot(path=str(args.output/'active-stop-desktop-viewport.png'))
         page.set_viewport_size({'width':390,'height':844})
-        page.evaluate('scrollTo(0,0)')
+        page.evaluate("scrollTo({top: 0, left: 0, behavior: 'instant'})")
         page.screenshot(path=str(args.output/'active-stop-390-viewport.png'))
         stop_box=stop.bounding_box()
         assert stop_box and 0 <= stop_box['y'] < stop_box['y']+stop_box['height'] <= 844

@@ -111,7 +111,10 @@ async function route(initialSettings) {
     else if (id === 'help') content = page.helpPage({go, openGarden, checkConnection: () => request('/api/health')});
     else content = home(go, drafts, initialSettings ?? (await request('/api/settings')).settings, openGarden, openFinder);
     if (sequence !== routeSequence || appStopped) { content?.dispose?.(); return; }
-    view.replaceChildren(content); document.getElementById('content').focus({preventScroll: true}); window.scrollTo(0, 0);
+    view.replaceChildren(content);
+    document.getElementById('content').focus({preventScroll: true});
+    // A new page should never animate through the previous page’s scroll position.
+    window.scrollTo({top: 0, left: 0, behavior: 'instant'});
   } catch (error) { if (sequence === routeSequence && !appStopped) view.replaceChildren(notice(error.message, 'error'), button('Try again', () => route())); }
 }
 
