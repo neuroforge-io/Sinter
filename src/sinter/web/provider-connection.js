@@ -5,10 +5,10 @@ export const CONNECTION_PRESETS = Object.freeze([
     description: 'Sign in with ChatGPT, then choose an available model. Plan access depends on your account and the registered Sinter application.',
     keyHelp: 'ChatGPT sign-in supplies access; no API key is needed for this connection.',
     docs: 'https://developers.openai.com/siwc/token-sharing-open-source/sign-in', docsLabel: 'ChatGPT plan connection guide'},
-  {id: 'neuroforge', label: 'NeuroForge · ERAIS preview', provider: 'openai-compatible',
+  {id: 'neuroforge', label: 'NeuroForge · ERAIS Free', provider: 'openai-compatible',
     api_url: 'https://neuroforge.io/v1', model: 'auto', max_tokens: 64,
-    description: 'Use the ERAIS model served by NeuroForge. The public preview needs no API key; availability and answer limits depend on the live model.',
-    keyHelp: 'Optional private NeuroForge key. The public preview works without one.',
+    description: 'Choose auto for ERAIS Free on the tiered public service. Sinter checks the free price and key requirement before sending. Explicit paid models have separate terms.',
+    keyHelp: 'Leave blank for ERAIS Free. Free requests never use a key.',
     docs: 'https://neuroforge.io/api.md', docsLabel: 'NeuroForge API guide'},
   {id: 'openai', label: 'OpenAI · API key', provider: 'openai-compatible',
     api_url: 'https://api.openai.com/v1', model: '', max_tokens: 2048,
@@ -79,7 +79,7 @@ export function connectionTokenLimits(settings = {}) {
   if (model === 'erais-native-qwen3') return {min: 1, max: 2048, effectiveMax: 128,
     help: 'Your saved output cap is retained. Native ERAIS applies at most 128 output tokens per request, even when the saved cap is higher. Use a short question; this preview is unqualified for general chat.'};
   if (model === 'auto') return {min: 32, max: 2048,
-    help: 'Your saved output cap is retained. Discovery applies the exact live model’s lower limit: native ERAIS up to 128 tokens; dense up to 512; hybrid up to 2,048. Long drafts may remain incomplete.'};
+    help: 'Your saved output cap is retained. ERAIS Free allows up to 2,048 tokens here. Older previews have different limits: native ERAIS up to 128 tokens; dense up to 512; hybrid up to 2,048. Long drafts may remain incomplete.'};
   if (model === 'erais-dense-gemma4-e4b') return {min: 32, max: 2048, effectiveMax: 512,
     help: 'Your saved output cap is retained. The dense NeuroForge preview applies at most 512 output tokens per step, even when the saved cap is higher.'};
   return {min: 32, max: 2048, help: 'The public NeuroForge preview allows up to 2,048 output tokens per step; individual models may use a lower cap.'};

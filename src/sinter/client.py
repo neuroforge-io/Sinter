@@ -42,6 +42,8 @@ from .providers import (
 BASE_URL = "https://neuroforge.io/v1"
 MODEL = "erais-fracture-gemma"  # Explicit legacy selection remains supported.
 DENSE_MODEL = "erais-dense-gemma4-e4b"
+FREE_MODEL = "neuroforge/erais:free"
+FREE_MODELS = (FREE_MODEL, "neuroforge/erais-free")
 AUTO_MODEL = "auto"
 DEFAULT_MODEL = AUTO_MODEL
 DENSE_MAX_OUTPUT_TOKENS = 512
@@ -348,20 +350,42 @@ def is_native_profile(model: str | None = None) -> bool:
                                   selected_provider())
 
 
+def _check_free_listing(item: dict) -> None:
+    info = item.get("neuroforge")
+    prices = info.get("pricing_usd_per_1m") if isinstance(info, dict) else None
+    if not (isinstance(prices, dict)
+            and info.get("tier") == "free"
+            and info.get("requires_api_key") is False
+            and {"fresh_input", "output", "cache_hit"} <= prices.keys()
+            and all(type(price) in (int, float) and price == 0
+                    for price in (*prices.values(), info.get("subscription_usd_per_month", 0)))):
+        raise APIError("Could not confirm free, keyless ERAIS in the public catalogue. "
+                       "No generation request was sent.")
+
+
 def resolve_model(models: list[dict] | None = None) -> str:
     """Discovery chooses only an unambiguous official model, never a fallback."""
     selected = selected_model()
     if selected != AUTO_MODEL:
+        if selected in FREE_MODELS and _uses_public_api() and models is None:
+            models = list_models()
         if models is not None and selected not in {item.get("id") for item in models}:
             available = ", ".join(item["id"] for item in models[:8])
             raise APIError(f"The selected model is unavailable. Available models: {available}. Choose one in Settings; no request was sent.")
         if models is not None and is_native_profile(selected):
             _qualify_native_model(next(item for item in models if item.get("id") == selected))
+        if models is not None and selected in FREE_MODELS and _uses_public_api():
+            _check_free_listing(next(item for item in models if item["id"] == selected))
         return selected
     if not _uses_public_api():
         raise APIError("Choose the model identifier supplied by your custom provider; automatic selection is only available at NeuroForge.")
     available = list_models() if models is None else models
     identifiers = [item.get("id") for item in available]
+    # Prefer the canonical keyless ID independent of catalogue ordering.
+    for name in FREE_MODELS:
+        if name in identifiers:
+            _check_free_listing(available[identifiers.index(name)])
+            return name
     if len(identifiers) != 1 or identifiers[0] not in {MODEL, DENSE_MODEL, NATIVE_MODEL}:
         raise APIError("The service did not advertise one supported model. Choose a model explicitly in Settings; no request was sent.")
     if identifiers[0] == NATIVE_MODEL:
@@ -404,6 +428,10 @@ def _resolved_body(body: dict) -> dict:
     model = resolve_model()
     resolved = {**body, "model": model,
                 "max_tokens": effective_max_tokens(body["max_tokens"], model=model)}
+    if model in FREE_MODELS and _uses_public_api():
+        resolved["stream"] = False
+        if len(_json_bytes({**resolved, "temperature": 0, "n": 1})) > PUBLIC_MAX_REQUEST_BYTES:
+            raise ValueError("Shorten the supplied text to fit the public request limit.")
     if is_native_profile(model):
         _validate_native_body(resolved)
         resolved.update(stream=False, n=1)
@@ -429,7 +457,18 @@ def _request_timeout(path: str, body: dict | None) -> float:
 def _open(path: str, body: dict | None = None):
     data = None if body is None else _json_bytes(body)
     base_url = _endpoint("")
-    headers = _headers(base_url)
+    # Discovery for auto and free generations must never read stored credentials.
+    # A destination-only catalogue preview may still have its own explicit key.
+    settings = _CONNECTION.get()
+    requested = (body or {}).get("model")
+    if path == "/models" and (settings is None or "model" in settings):
+        requested = selected_model()
+    if (uses_neuroforge_api(base_url) and path in {"/models", "/chat/completions"}
+            and requested in (AUTO_MODEL, *FREE_MODELS)):
+        with connection_settings({**(settings or {}), "api_url": base_url, "anonymous": True}):
+            headers = _headers(base_url)
+    else:
+        headers = _headers(base_url)
     if body and body.get("stream"):
         headers["Accept"] = "text/event-stream"
     request = urllib.request.Request(base_url + path, data=data, headers=headers)
@@ -865,8 +904,8 @@ def chat_stream(messages: list[Message], max_tokens: int = DEFAULT_OUTPUT_TOKENS
     with _hosted_generation(timeout):
         body = _resolved_body(body)
         native = is_native_profile(body["model"])
-        if native:
-            # The native deployment is JSON-only. One call, never an SSE retry.
+        if native or (body["model"] in FREE_MODELS and _uses_public_api()):
+            # Validate the entire JSON reply before yielding any text. No SSE retry.
             provider = _transport()
             checkpoint()
             raw = _post(provider.chat_path, {**body, "stream": False})
@@ -999,7 +1038,8 @@ def health_check() -> tuple[bool, str]:
         model = resolve_model(models)
         public_api = _uses_public_api()
         label = (
-            "dense Gemma 4 E4B; text preview" if public_api and model == DENSE_MODEL
+            "ERAIS Free, no API key" if public_api and model in FREE_MODELS
+            else "dense Gemma 4 E4B; text preview" if public_api and model == DENSE_MODEL
             else "native ERAIS; short text preview"
             if public_api and model == NATIVE_MODEL
             else "Fracture hybrid" if public_api and model == MODEL

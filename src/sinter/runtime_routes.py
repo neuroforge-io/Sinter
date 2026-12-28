@@ -20,6 +20,7 @@ from . import (
     comprehension_bridge,
     practice,
     speech,
+    tool_guide,
     workbench,
 )
 from .document_copies import save_word_copy
@@ -342,6 +343,8 @@ class RouteDispatch:
                 self._json({"error": str(exc)}, 409)
             else:
                 self._json(result)
+        elif path == "/api/tool-guide":
+            self._json(tool_guide.suggest(body))
         elif path == "/api/models":
             candidate = self.app.preferences.preview_destination(
                 body.get("settings"),
