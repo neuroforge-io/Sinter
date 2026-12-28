@@ -222,10 +222,35 @@ local size check. Cancel leaves the record unchanged. Historical snapshots count
 towards existing limits and require a supporting preview to restore; older
 strict previews refuse these backups without discarding the history.
 
-New connections discover the current supported NeuroForge model. Saved explicit
-choices are preserved. Answers start at 64 tokens; automatic/dense requests are
-capped to the advertised profile: native ERAIS 128, dense 512, hybrid up to 2,048.
-Native requests use one JSON response, even when the interface displays a stream.
+### Find a tool or ask ERAIS Free
+
+Choose **Find a tool** or press **Ctrl K** (**⌘ K** on Mac). Type a task such
+as “compare two versions of a document”. Sinter ranks the tools locally.
+**Enter** opens the first local match. You can always choose a different result.
+
+**Ask ERAIS Free** is optional. It sends the question you typed (up to 320
+characters) and a fixed tool menu to NeuroForge. Leave out private information.
+The finder sends no projects, conversation history, account credentials or
+recordings. It accepts a known tool ID or searches locally using a short set of
+keywords copied from your question. You choose what to open. Editing the question,
+closing the finder or choosing **Stop waiting** discards a pending result. The
+service may still process an already sent question. Sinter does not retry it.
+
+**Open AI chat** uses your configured provider and sends conversation history.
+New connections use `auto`. On the tiered NeuroForge service this selects
+`neuroforge/erais:free` (or the keyless `neuroforge/erais-free` spelling).
+Sinter checks the catalogue for the free tier, no key requirement and zero
+advertised token prices before generation. A failed check stops the request.
+There is no paid fallback. The finder always requests `neuroforge/erais:free`,
+even if you have separately chosen a different provider for chat. Explicit model
+settings are preserved. Search and speech are separate services.
+
+Answers start at 64 tokens. Sinter caps the free service at 2,048 output tokens
+and checks the model identity on a single JSON response. Older single-model
+NeuroForge previews retain their existing limits of 128 tokens for native ERAIS,
+512 for dense and 2,048 for hybrid. Native ERAIS also uses one JSON response.
+See [observed results and limitations](docs/FREE_ERAIS.md).
+
 For native ERAIS, choose **Explore AI → Multi-step templates → Short source answer**
 and preview the exact selected excerpt and question before sending. Full reviews,
 long letters and eligibility decisions do not fit this small profile; Sinter
@@ -415,7 +440,7 @@ Model assistance works **beside** RKC: Sinter sends a bounded, approved excerpt 
 | Optional speech recognition | Audio remains local; authorised model downloads contact the model host |
 | Session key entered in Settings | Process memory only; not saved into preferences or exports |
 
-The default NeuroForge service is a public preview with capacity and availability limits, **not a 24/7 service guarantee**. Its selected backend may be native ERAIS, dense or legacy Fracture. Native ERAIS is explicitly unqualified for general chat; protocol admission does not establish answer quality. A dense response is not a sparse conversion result. Sinter itself is free; a different provider or private deployment can have its own terms and charges. Advanced connection settings are optional, and changing the destination requires confirmation.
+The public NeuroForge service has capacity and availability limits. Check model suggestions against your sources. Sinter is free software under Apache 2.0. Other providers and explicitly selected paid models can have their own terms and charges. Changing the destination requires confirmation.
 
 Exact quotations establish provenance, not truth, authority, currency or completeness. Sinter never sends official letters, approves minutes or submits grant applications automatically. The local server is for one trusted local user, not an internet-facing team service.
 

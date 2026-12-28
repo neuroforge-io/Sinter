@@ -271,8 +271,8 @@ Only an explicit new preparation uses the new enquiry policy.
 | Variable | Purpose |
 | --- | --- |
 | `NEUROFORGE_BASE_URL` | Public API base; default `https://neuroforge.io/v1`. Remote URLs require HTTPS; loopback HTTP is allowed for local integrations. |
-| `NEUROFORGE_MODEL` | Chat/ranking model; default `auto` discovers the sole supported model at the official endpoint. Explicit identifiers are preserved; custom endpoints require one. |
-| `NEUROFORGE_API_KEY` | Optional NeuroForge credential, read only in Python and sent only to the official HTTPS `/v1` endpoint on its standard port. Alternatively use `NEUROFORGE_API_KEY=...` in `~/.sinter_key`. |
+| `NEUROFORGE_MODEL` | Chat and ranking model. At the official endpoint, `auto` prefers verified ERAIS Free on a tiered catalogue and supports older single-model previews. Custom endpoints require an explicit ID. |
+| `NEUROFORGE_API_KEY` | Optional credential for authenticated NeuroForge requests. Read only in Python and sent only to the official HTTPS `/v1` endpoint on its standard port. Free generations and automatic discovery omit it. Alternatively use `NEUROFORGE_API_KEY=...` in `~/.sinter_key`. |
 | `SINTER_API_KEY` | Explicit credential for the URL set alongside it in `NEUROFORGE_BASE_URL`. Takes precedence over the default provider key; ignored without a matching explicit URL. Never saved by Sinter. |
 | `SINTER_DATA_DIR` | Local reports/watch database directory. Default `~/.sinter`. |
 | `SINTER_CHROMIUM` | Optional existing Chromium executable for the browser smoke test. |
