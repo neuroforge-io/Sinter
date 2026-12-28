@@ -7,6 +7,8 @@ import {CONNECTION_PRESETS, connectionPreset, inferConnectionPreset, connectionT
   connectionDestinationChanged, connectionStatus, availableModelIds} from './provider-connection.js';
 
 import {applyAppearance} from './appearance.js';
+// Retain the settings API for callers that apply preferences without opening the page.
+export {applyAppearance};
 
 export async function settingsPage() {
   if (globalThis.sinterBrowser) return browserSettingsPage(applyAppearance);
