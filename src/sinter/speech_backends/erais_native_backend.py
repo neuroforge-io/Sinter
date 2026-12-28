@@ -163,7 +163,11 @@ def _request_payload(
 
 
 def _worker_env() -> dict:
-    env = {key: item for key in ("PATH", "LANG", "TZ", "HOME")
+    keys = ("PATH", "LANG", "TZ", "HOME")
+    # Windows needs SystemRoot to load system libraries during interpreter startup.
+    if os.name == "nt":
+        keys += ("SYSTEMROOT",)
+    env = {key: item for key in keys
            if (item := os.environ.get(key)) is not None}
     env.update({"PYTHONDONTWRITEBYTECODE": "1"})
     return env

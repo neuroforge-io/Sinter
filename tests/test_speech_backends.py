@@ -62,6 +62,15 @@ def test_capabilities_advertise_only_the_verified_native_runtime(tmp_path, monke
     assert "erais-native" in value["available_backends"]
 
 
+def test_windows_worker_keeps_system_root_without_inheriting_credentials():
+    with patch.object(erais_native_backend.os, "name", "nt"), patch.dict(
+        os.environ, {"SYSTEMROOT": r"C:\Windows", "NEUROFORGE_API_KEY": "fixture",
+                     "PYTHONPATH": "untrusted"}, clear=True,
+    ):
+        env = erais_native_backend._worker_env()
+    assert env == {"SYSTEMROOT": r"C:\Windows", "PYTHONDONTWRITEBYTECODE": "1"}
+
+
 def test_native_transcription_uses_the_worker_without_fallback(tmp_path, monkeypatch):
     worker = _worker(tmp_path / "worker.py")
     manifest = _manifest(tmp_path / "manifest.json", worker)
