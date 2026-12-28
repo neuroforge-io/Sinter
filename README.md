@@ -10,13 +10,26 @@ Action plans and shared knowledge, with the evidence still in view.
 
 [Download Sinter](https://github.com/neuroforge-io/Sinter/releases) · [Getting started](docs/INSTALLATION.md) · [What you can do](docs/WORKFLOWS.md) · [Help & feedback](https://github.com/neuroforge-io/Sinter/issues)
 
-**Apache 2.0 · Local-first · Linux preview · By NeuroForge**
+**Apache 2.0 · Local-first · Community preview · By NeuroForge**
 
 </div>
 
 ---
 
-## Current preview: 0.5.4rc3
+## Sinter 0.5.4
+
+[Open the browser app](https://neuroforge.io/sinter/app/) or choose an installer from
+[GitHub Releases](https://github.com/neuroforge-io/Sinter/releases). The 0.5.4
+community preview requires matching installed checks for nine targets before
+publication. Use the build manifest on the release page to confirm the exact
+version, processor and tested environment.
+
+The overview loads each editor on demand. Choose **Help me choose** or press
+**Ctrl+K** (**⌘K** on Mac) to find a tool locally. **Ask ERAIS Free** sends the
+question and tool menu to NeuroForge only when requested. Check the suggestion
+before opening a tool. Read the [results and limitations](docs/FREE_ERAIS.md).
+
+### Previous Linux preview and qualification history
 
 The [Linux x64 preview is published](https://github.com/neuroforge-io/Sinter/releases/tag/v0.5.4rc3),
 qualified on Ubuntu 22.04/glibc 2.35. Other platforms are not qualified for this
@@ -32,12 +45,9 @@ Separate copied-workspace and actual package upgrades from v0.5.3, RC1 and RC2
 retain fictional work, preferences and explicit model selections. No model
 operation was requested by these checks.
 
-Current `main` is the `0.5.4rc4` candidate source, with no new qualified
-installer. Exact-source hosted checks and installed qualification are still
-required before a separate RC4 preview can be published. Its Word-copy lock, recipient handover navigation and
-release-tool changes are separate from the published RC3 evidence. Read the
-[Word handover source review](docs/WORD_HANDOVER_NAVIGATION_2026-10-01.md) for the
-tested scope and remaining installer gates.
+The separate Linux-only RC4 candidate has no published installer.
+Its [Word handover source review](docs/WORD_HANDOVER_NAVIGATION_2026-10-01.md)
+records the tested scope.
 
 On 9 October, the frozen Linux RC4 candidate at
 `4cab335e60bbeaceabd6910cf4a453454020eb2c` passed its installed garden workflow
@@ -362,20 +372,21 @@ The fictional examples need no account, personal data, internet or model downloa
 
 ## Install, open, try an example
 
-1. Open the [0.5.4rc3 release](https://github.com/neuroforge-io/Sinter/releases/tag/v0.5.4rc3) and choose its Linux x64 package if your environment matches the tested Ubuntu 22.04/glibc 2.35 baseline.
-2. Run the installer using your normal operating-system software controls.
-3. For the full campaign walkthrough, run `/opt/neuroforge/sinter/Sinter app --mode browser`, then choose **Open garden campaign** or **Open garden handover** from Overview. The application-menu entry opens the smaller native source workspace.
+1. Open [Releases](https://github.com/neuroforge-io/Sinter/releases) and choose the package matching your system and processor.
+2. Close the old app and install with your operating system’s normal software controls.
+3. Choose **Open full workbench** or launch Sinter with `app --mode browser`. Try **Open garden handover** on Overview.
 
-| System | Current 0.5.4rc3 availability | Qualification |
+| System | Package | Processors |
 | --- | --- | --- |
-| Ubuntu Linux, Intel/AMD 64-bit (`x64`) | `.deb` installer and native `.tar.gz` runtime | Ubuntu 22.04 / glibc 2.35 installed and upgrade tests |
-| Windows, macOS and other Linux architectures | No qualified rc3 installer | Earlier previews remain on Releases; they do not contain rc3 changes |
-| Source / portable Python app | Source ZIP and `sinter.pyz` | Requires Python 3.10+; qualification is limited to Linux in this preview |
+| Windows | Setup EXE | x64, ARM64, x86 |
+| macOS | PKG | Apple Silicon, Intel |
+| Debian / Ubuntu | DEB or runtime archive | x64, ARM64, x86, ARMv7. 32-bit builds support CLI and browser mode only. |
+| Portable core | Python zipapp | Python 3.10+ |
 
 **These are community preview builds, not publisher-signed or notarised installers.** Operating-system policy may warn or block installation. Follow your organisation's software policy; do not disable security protections. Build receipts record the interpreter, processor, compatibility/emulation mode and installed-app tests. A passing build is not certification for every older OS version.
 
 `x64` covers both AMD and Intel processors. Other distributions and older runtime
-combinations have not been qualified for rc3. See
+combinations depend on the specific package and its build environment. See
 [installation details and limitations](docs/INSTALLATION.md).
 
 ### Prefer source?

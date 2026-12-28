@@ -4,9 +4,14 @@
 
 ## The simplest route: a desktop package
 
-Choose an actual published asset from [Releases](https://github.com/neuroforge-io/Sinter/releases). Versioned assets include a runtime, local interfaces, original licence notices and build receipts. The current rc3 app defaults to a native source workspace. Its full campaign, scoped casebook, rich-document and account sign-in screens use the explicit browser mode below. The previous rc2 package keeps its browser default.
+Choose an actual published asset from [Releases](https://github.com/neuroforge-io/Sinter/releases). Versioned assets include a runtime, local interfaces, original licence notices and build receipts. For 0.5.4, match the installer to the processor and check the release’s
+`build-manifest.json` and `SHA256SUMS.txt`. Use **Open full workbench** from the native
+window for the new overview, tool finder and optional [ERAIS Free](FREE_ERAIS.md).
+The two 32-bit Linux builds support browser and command-line use only.
 
-The current [0.5.4rc3 preview](https://github.com/neuroforge-io/Sinter/releases/tag/v0.5.4rc3)
+### Earlier Linux-only preview
+
+The [0.5.4rc3 preview](https://github.com/neuroforge-io/Sinter/releases/tag/v0.5.4rc3)
 qualifies **Linux x64 on Ubuntu 22.04/glibc 2.35 only**. Choose its
 [Debian/Ubuntu installer](https://github.com/neuroforge-io/Sinter/releases/download/v0.5.4rc3/Sinter-0.5.4rc3-linux-x64.deb)
 or [native runtime archive](https://github.com/neuroforge-io/Sinter/releases/download/v0.5.4rc3/Sinter-0.5.4rc3-linux-x64.tar.gz).
@@ -26,6 +31,8 @@ From its Overview, choose **Open garden handover** or **Open garden campaign**.
 The fictional walkthrough needs no account, internet or downloaded model. The
 application-menu entry opens the smaller native source workspace; its repeat
 launch and shutdown are qualified separately from the full browser workflow.
+
+### Choosing a package
 
 Windows: choose `windows-x64-setup.exe` for most Intel/AMD PCs, `windows-arm64-setup.exe` for an ARM64 installation, or `windows-x86-setup.exe` for a 32-bit installation. Run it as your normal user; it installs under Local AppData and creates a Start menu entry. Desktop shortcuts are optional. Uninstall through Installed apps.
 
@@ -87,16 +94,14 @@ unsupported fields; they do not silently drop the snapshots. Export and retain
 your full backup before changing previews. Local drafts for an unconfirmed
 applicant stay in the full backup but are held out of shared campaign briefs.
 
-Current RC4 candidate source is version `0.5.4rc4`; an RC4 installer is not yet
-qualified or published. Source CI results do not establish installed operation.
+The separate Linux candidate `0.5.4rc4` has no published installer. Source CI results do not establish installed operation.
 On 9 October, the frozen Linux candidate at
 `4cab335e60bbeaceabd6910cf4a453454020eb2c` passed the installed garden workflow
 and both recovery profiles. Its four-launch native baseline passed, but the full
 browser handoff failed before complete source inspection. Later cancellation and
 close journeys were not reached; cold installation and prior-preview replacement
 were not run. Later source harness repairs need fresh qualification and do not
-qualify that frozen installer. The published RC3 Linux preview remains the
-available qualified download and is unchanged. See the
+qualify that frozen installer. The historical RC3 Linux download is unchanged. See the
 [dated qualification record](QUALITY_REVIEW_2026-09-12.md).
 
 The table below declares the CI build/test environments. It is not a pass matrix

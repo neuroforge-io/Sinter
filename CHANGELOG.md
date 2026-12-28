@@ -1,6 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.5.4
+
+- Load editors on demand, open at the heading and start common tasks directly
+  from a responsive overview. Find tools locally with a keyboard or touch.
+- Optionally ask ERAIS Free for a tool suggestion using only a question and the
+  public tool menu. Keep local results available when the service cannot help.
+- Restore Windows worker startup with a narrow process environment. Keep the
+  native speech runtime separate from the open-source distribution.
 
 - Keep inline document evidence links at least 44 pixels on screens, including
   the citation reached by Return. Preserve compact printed markers.
