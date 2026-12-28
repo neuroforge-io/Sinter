@@ -1,52 +1,57 @@
 import {h, button} from './ui.js';
 import {gardenCard} from './garden-practice.js';
 
-/** Overview is intentionally separate from routing and task execution. */
-export function home(go, drafts, settings = {}, openGarden) {
-  const cards = [
-    ['research', '01', 'RESEARCH', 'Follow the evidence.', 'Explore a topic through source excerpts, clear citations and questions worth asking next.', 'Research a topic', 'A research brief with highlights and gaps'],
-    ['grants', '01', 'FUNDING', 'Find the right opportunity.', 'Discover funding, check the requirements and keep a watch on what changes.', 'Find funding', 'A shortlist with sources and open questions'],
-    ['brief', '02', 'RESEARCH & WRITING', 'Make your case clearly.', 'Turn notes and references into an evidence pack, enquiry letter or agenda item.', 'Build a brief', 'A reviewable draft and evidence register'],
-    ['meeting', '03', 'MEETINGS', 'Keep a reliable record.', 'Import a transcript, or transcribe in a speech-enabled installation. Confirm speakers and prepare traceable draft minutes.', 'Prepare minutes', 'A transcript, review queue and draft minutes']
-  ];
-  const pending = [...drafts.entries()].filter(([, data]) => !data.demo && (data.title || data.notes || data.book?.title));
-  return h('div', {},
-    h('header', {class: 'workspace-welcome'}, h('div', {}, h('span', {class: 'eyebrow'}, settings.organisation || 'YOUR COMMUNITY WORKSPACE'),
+const tasks = [
+  ['research', 'Research a topic', 'Check sources and find gaps'],
+  ['grants', 'Find funding', 'Shortlist grants and criteria'],
+  ['brief', 'Build a brief', 'Draft a letter or agenda'],
+  ['meeting', 'Prepare minutes', 'Review a transcript']
+];
+
+const projects = [
+  ['campaigns', 'Funding campaigns', 'Compare opportunities, quotes and application answers.', 'Open funding campaigns'],
+  ['casebooks', 'Community casebooks', 'Bring notes and policies into a source-only report.', 'Open community casebooks'],
+  ['atlas', 'Knowledge atlases', 'Look up cited material in a local RKC atlas.', 'Explore knowledge atlases'],
+  ['tools', 'Community tools', 'Compare documents or build a calendar and action list.', 'Open community tools']
+];
+
+/** The overview never opens an editor, reads saved work or contacts a model itself. */
+export function home(go, drafts, settings = {}, openGarden, openFinder) {
+  const pending = [...drafts.entries()].filter(([, data]) =>
+    !data.demo && (data.title || data.notes || data.book?.title || data.document?.title));
+  return h('div', {class: 'overview'},
+    h('header', {class: 'workspace-welcome'}, h('div', {},
+      h('span', {class: 'eyebrow'}, settings.organisation || 'COMMUNITY WORKBENCH'),
       h('h2', {}, settings.full_name ? 'What are we working on, ' + settings.full_name.split(' ')[0] + '?' : 'Your next piece of work starts here.'),
-      h('p', {}, 'Start with one piece of work. Keep its notes, sources and next actions together.'))),
+      h('p', {}, 'Start a task or ', h('a', {href: '#library'}, 'reopen saved work'), '.'))),
     pending.length ? h('section', {class: 'resume-strip', 'aria-label': 'Continue an unsaved project'},
       h('span', {class: 'muted'}, 'Still in this session'),
-      ...pending.map(([kind, data]) => button(`Continue: ${data.title || data.book?.title || kind}`, () => go(kind), 'quiet'))) : null,
-    openGarden ? gardenCard(openGarden) : null,
-    h('p', {class: 'first-work-storage'}, globalThis.sinterBrowser ? 'Save project keeps inputs; Save to My workspace keeps edited reports. Wait for Saved, then export a separate backup. Export saved workspace above includes saved work, not unsaved editor inputs.' : 'Save project keeps inputs; Save to My workspace keeps edited reports. Wait for Saved, then export a separate backup. Choose Quit Sinter when finished; closing this browser tab does not stop the app.'),
-    !settings.full_name ? h('section', {class: 'profile-nudge'}, h('div', {}, h('strong', {}, 'Your details, ready for every draft'),
-      h('p', {}, 'Add your name, group and contact details once. Sinter will complete the sign-off for you.')),
-      button('Set up my details', () => go('settings'), 'primary')) : null,
-    h('section', {class: 'first-work-own'}, h('h3', {}, 'Have your own notes ready?'),
-      h('p', {}, 'Open a casebook for one real piece of work, or see a short briefing example before you begin.'),
+      ...pending.map(([kind, data]) => button('Continue: ' + (data.title || data.book?.title || data.document?.title || kind), () => go(kind), 'quiet'))) : null,
+    h('nav', {class: 'launch-grid', 'aria-label': 'Start a task'},
+      tasks.map(([id, title, detail]) => h('div', {class: 'launch-item'},
+        h('a', {href: '#' + id, class: 'launch-task'},
+          h('span', {class: 'task-icon icon-' + id, 'aria-hidden': 'true'}),
+          h('strong', {}, title), h('small', {}, detail)),
+        h('a', {href: '#' + id + '?example=1', class: 'example-link', 'aria-label': title + ' with an example'}, 'See example ↗')))),
+    h('div', {class: 'overview-guides'},
+      openGarden ? gardenCard(openGarden) : null,
+      h('section', {class: 'start-guide'}, h('span', {class: 'eyebrow'}, 'TOOL FINDER'),
+        h('h3', {}, 'Where should I start?'),
+        h('p', {}, 'Describe the job to find a tool on this device. You can also ask ERAIS Free for a suggestion.'),
+        openFinder ? button('Help me choose', openFinder, 'quiet') : null,
+        h('small', {}, 'In the finder, choose “Ask ERAIS Free” to send your question to NeuroForge.'),
+        h('div', {class: 'guide-links'}, h('a', {href: '#explore?chat=1'}, 'Open AI chat ↗'),
+          h('a', {href: '#activity'}, 'Recent activity ↗')))),
+    h('div', {class: 'section-heading'}, h('h2', {}, 'Projects and tools')),
+    h('div', {class: 'project-links'}, projects.map(([id, title, description, action]) =>
+      h('article', {}, h('h3', {}, title), h('p', {}, description), button(action, () => go(id), 'quiet')))),
+    h('section', {class: 'first-work-own'},
+      h('h3', {}, 'Have your own notes ready?'),
       h('div', {class: 'button-row'}, button('Start a casebook', () => go('casebooks'), 'quiet'),
-        button('Try an example', () => go('brief?example=1'), 'quiet'), button('Getting started', () => go('help'), 'quiet'))),
-    h('div', {class: 'section-heading'}, h('div', {}, h('span', {class: 'eyebrow'}, 'START WITH A REAL TASK'),
-      h('h2', {}, 'What would you like to get done?')), h('span', {class: 'muted'}, 'Review each draft before using it.')),
-    h('div', {class: 'card-grid task-grid'}, cards.map(([id, index, category, title, description, label, outcome], position) =>
-      h('article', {class: 'card workflow-card'}, h('span', {class: 'card-index', 'aria-hidden': 'true'}, String(position + 1).padStart(2, '0')),
-        h('span', {class: 'eyebrow'}, category), h('h3', {}, title), h('p', {}, description), h('small', {class: 'outcome'}, outcome),
-        h('div', {class: 'button-row'}, button(label, () => go(id), 'primary'), button('See example', () => go(`${id}?example=1`), 'quiet'))))),
-    h('section', {class: 'card secondary-tools'}, h('span', {class: 'eyebrow'}, 'FUNDING CAMPAIGNS'), h('h3', {}, 'Keep the whole application together.'),
-      h('p', {}, 'Compare opportunities, prepare answers, record quotes and turn missing checks into next actions. Saved on this computer, with the original guidance beside the work.'),
-      button('Open funding campaigns', () => go('campaigns'), 'primary')),
-    h('section', {class: 'card secondary-tools'}, h('span', {class: 'eyebrow'}, 'COMMUNITY CASEBOOKS'), h('h3', {}, 'Prepare a report from your notes.'),
-      h('p', {}, 'Bring notes, replies, policies and handovers together. Save a project, ask your questions, and prepare a source-only briefing with the gaps still visible.'),
-      button('Open community casebooks', () => go('casebooks'), 'primary')),
-    h('div', {class: 'card-grid secondary-tools'},
-      h('article', {class: 'card'}, h('span', {class: 'eyebrow'}, 'KNOWLEDGE'), h('h3', {}, 'Put past work to work.'),
-        h('p', {}, 'Find cited material in RKC atlases. Optional model assistance helps draft from a bounded source pack.'), button('Explore knowledge atlases', () => go('atlas'), 'quiet')),
-      h('article', {class: 'card'}, h('span', {class: 'eyebrow'}, 'EVERYDAY ADMIN'), h('h3', {}, 'Keep everyone on the same page.'),
-        h('p', {}, 'Action lists, volunteer plans, calendar exports and document comparisons. No AI or account needed.'), button('Open community tools', () => go('tools'), 'quiet')),
-      h('article', {class: 'card'}, h('span', {class: 'eyebrow'}, 'YOUR WORKSPACE'), h('h3', {}, 'Make yourself comfortable.'),
-        h('p', {}, globalThis.sinterBrowser ? 'Larger type, calmer motion and your details for drafts. Saved in this browser.' : 'Larger type, calmer motion and your own API connection. A workspace that fits the way you work.'), button('Personalise Sinter', () => go('settings'), 'quiet'))),
-    h('section', {class: 'steps-strip', 'aria-label': 'How Sinter works'},
-      h('div', {}, h('strong', {}, 'Bring the context'), h('p', {}, 'Add notes, reference text or a recording. Choose whether anything is sent to the public API.')),
-      h('div', {}, h('strong', {}, 'Check the evidence'), h('p', {}, 'Follow exact excerpts back to their source. Unanswered questions remain open.')),
-      h('div', {}, h('strong', {}, 'Review, then use'), h('p', {}, 'Copy, export or save locally. Official communications and minutes remain yours to approve.'))));
+        button('Try an example', () => go('brief?example=1'), 'quiet'),
+        button('Getting started', () => go('help'), 'quiet'),
+        button(settings.full_name ? 'Personalise Sinter' : 'Set up my details', () => go('settings'), 'quiet'))),
+    h('p', {class: 'first-work-storage'}, globalThis.sinterBrowser
+      ? 'Save project keeps inputs; Save to My workspace keeps edited reports. Wait for Saved, then export a separate backup. Export saved workspace above includes saved work, not unsaved editor inputs.'
+      : 'Save project keeps inputs; Save to My workspace keeps edited reports. Wait for Saved, then export a separate backup. Choose Quit Sinter when finished; closing this browser tab does not stop the app.'));
 }

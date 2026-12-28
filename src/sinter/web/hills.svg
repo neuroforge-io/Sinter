@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 176" fill="none">
+  <defs>
+    <linearGradient id="sun" x2="0" y2="1">
+      <stop stop-color="#ffe6a1"/><stop offset="1" stop-color="#f2a55c"/>
+    </linearGradient>
+    <pattern id="rows" width="10" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(28)">
+      <path d="M2 0v9" stroke="#b3dfbc" opacity=".24" stroke-width="2"/>
+    </pattern>
+  </defs>
+  <circle cx="352" cy="80" r="55" fill="url(#sun)"/>
+  <g stroke="#f6cc8a" opacity=".5"><circle cx="352" cy="80" r="64"/><circle cx="352" cy="80" r="71"/></g>
+  <path d="M144 120Q252 51 331 90T520 65V176H126" fill="#596c85"/>
+  <path d="M28 154Q147 74 256 108T520 90V176H28Z" fill="#397f7f"/>
+  <path d="M0 176Q115 110 253 141T520 134V176Z" fill="#24495a"/>
+  <path d="M190 176C306 165 381 82 520 92V176Z" fill="#529888"/>
+  <path d="M190 176C306 165 381 82 520 92V176Z" fill="url(#rows)"/>
+  <path d="M290 176Q408 119 520 132V176Z" fill="#193c48"/>
+  <g fill="#173944">
+    <path d="M413 143l3-64 3 64zm25-6 3-86 4 86zm-251 9 3-58 3 58z"/>
+    <ellipse cx="416" cy="87" rx="9" ry="34"/><ellipse cx="441" cy="72" rx="11" ry="49"/>
+    <ellipse cx="190" cy="108" rx="8" ry="29"/>
+  </g>
+  <g stroke="#ffdfa2" stroke-width="2" stroke-linecap="round">
+    <path d="M213 44q8 0 12 7 2-8 11-11m5-14q6 0 9 5 3-6 8-7m-1 34q6 0 10 5 2-6 9-8"/>
+  </g>
+</svg>

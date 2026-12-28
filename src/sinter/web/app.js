@@ -15,7 +15,7 @@ let busy = false, quitPending = false, appStopped = false, current = '#home', ro
 const routes = tools.map(({id, label}) => [id, label]);
 const navigation = document.getElementById('navigation');
 buildNavigation(navigation);
-installToolFinder(go, () => busy || quitPending || appStopped);
+const openFinder = installToolFinder(go, () => busy || quitPending || appStopped);
 function refreshNavigation() {
   for (const link of navigation.querySelectorAll('a')) link.setAttribute('aria-disabled', String(busy || quitPending || appStopped));
 }
@@ -96,7 +96,8 @@ async function route(initialSettings) {
     else if (id === 'library') content = await page.library({setBusy, onEditProject: payload => { remember(payload.workflow, payload, {dirty: true}); go(payload.workflow); }});
     else if (id === 'watches') content = await page.watches(options);
     else if (id === 'explore' || id === 'search') content = await page.playground({...options, pageId: id,
-      seed: id === 'search' ? {...options.seed, mode: 'search'} : options.seed,
+      seed: id === 'search' ? {...options.seed, mode: 'search'}
+        : new URLSearchParams(query).get('chat') === '1' ? {mode: 'chat'} : options.seed,
       onUseSearchResults: ({query, result}) => {
         remember('research', {title: query, query, questions: query,
           notes: 'Public search snippets retrieved ' + (result.retrieved_at || 'at an unspecified time') + '. Original pages have not been verified.',
@@ -108,7 +109,7 @@ async function route(initialSettings) {
     else if (id === 'tools') content = page.communityPage(options);
     else if (id === 'settings') content = await page.settingsPage();
     else if (id === 'help') content = page.helpPage({go, openGarden, checkConnection: () => request('/api/health')});
-    else content = home(go, drafts, initialSettings ?? (await request('/api/settings')).settings, openGarden);
+    else content = home(go, drafts, initialSettings ?? (await request('/api/settings')).settings, openGarden, openFinder);
     if (sequence !== routeSequence || appStopped) { content?.dispose?.(); return; }
     view.replaceChildren(content); document.getElementById('content').focus({preventScroll: true}); window.scrollTo(0, 0);
   } catch (error) { if (sequence === routeSequence && !appStopped) view.replaceChildren(notice(error.message, 'error'), button('Try again', () => route())); }

@@ -18,9 +18,37 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / 'src'))
-from sinter import client
+from sinter import client, tool_guide
 from sinter.server import make_server
 from tools._support import browser_arguments, launch_chromium
+
+
+def check_tool_guide(page, expect):
+    """Use the real local POST and verify that editing invalidates a suggestion."""
+    question = "How do I turn a transcript into minutes?"
+    with patch.object(tool_guide, "suggest", return_value={
+        "tool": "meeting", "model": client.FREE_MODEL,
+    }) as suggest:
+        page.get_by_role("button", name="Help me choose").click()
+        finder = page.get_by_role("dialog")
+        search = finder.get_by_role("searchbox")
+        search.fill(question)
+        expect(finder.locator(".finder-result").first).to_contain_text("Meeting minutes")
+        suggest.assert_not_called()
+        finder.get_by_role("button", name="Ask ERAIS Free").click()
+        answer = finder.locator(".guide-answer")
+        expect(answer).to_contain_text("Meeting minutes")
+        suggest.assert_called_once_with({"question": question})
+        assert page.url.endswith("/")
+        search.fill("utterly-nonexistent-workflow")
+        expect(answer).to_be_empty()
+        expect(finder.locator(".finder-result")).to_have_count(0)
+        search.fill("minutes")
+        page.keyboard.press("ArrowDown")
+        expect(finder.locator(".finder-result")).to_be_focused()
+        page.keyboard.press("Escape")
+        expect(finder).not_to_be_visible()
+        suggest.assert_called_once()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -59,6 +87,7 @@ def main(argv: list[str] | None = None) -> None:
                     '/static/workbench.js', '/static/campaigns.js', '/static/casebooks.js',
                     '/static/settings.js', '/static/playground.js', '/static/reports.js',
                 }), resources
+                check_tool_guide(page, expect)
                 page.get_by_role('link', name='Skip to main content').focus()
                 expect(page.get_by_role('link', name='Skip to main content')).to_be_focused()
                 page.keyboard.press('Enter')
@@ -73,7 +102,7 @@ def main(argv: list[str] | None = None) -> None:
                 page.screenshot(path=str(artifacts / 'overview-mobile.png'), full_page=True)
                 page.set_viewport_size({'width': 1440, 'height': 1000})
                 page.get_by_role('button', name='Open funding campaigns', exact=True).click()
-                expect(page.get_by_role('heading', name='Keep the whole application together.', exact=True)).to_be_visible()
+                expect(page.get_by_role('heading', name='Keep the whole campaign together.', exact=True)).to_be_visible()
                 expect(page.get_by_label('Campaign name', exact=True)).to_be_visible()
                 page.get_by_role('link', name='Overview', exact=True).click()
                 expect(page.get_by_role('heading', name='Your next piece of work starts here.', exact=True)).to_be_visible()
