@@ -6,7 +6,6 @@ import base64
 import json
 import os
 import sys
-import time
 from pathlib import Path
 from unittest.mock import patch
 
@@ -218,19 +217,25 @@ def test_meeting_worker_cancellation_terminates_the_process(tmp_path, monkeypatc
             if seen["segments"] >= 1:
                 raise Cancelled()
 
+    # Keep the actual child handle. A PID can be reused and os.kill(pid, 0)
+    # does not perform a harmless existence check on Windows.
+    children = []
+    spawn = erais_native_backend.subprocess.Popen
+
+    def observe_spawn(*args, **kwargs):
+        child = spawn(*args, **kwargs)
+        children.append(child)
+        return child
+
+    monkeypatch.setattr(erais_native_backend.subprocess, "Popen", observe_spawn)
     with pytest.raises(Cancelled):
         speech.transcribe(
             recording, model="erais-native-large", consent=True,
             backend="erais-native", progress=progress)
-    pid = int(pid_file.read_text())
-    for _ in range(40):
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.05)
-    else:
-        raise AssertionError("the meeting worker was not terminated")
+    child, = children
+    assert child.pid == int(pid_file.read_text())
+    assert child.returncode is not None, "cancellation did not reap the meeting worker"
+    assert child.poll() != 0, "the worker ran to completion instead of stopping"
 
 
 def test_meeting_manifest_can_request_anonymous_speaker_clustering(
