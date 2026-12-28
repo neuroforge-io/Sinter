@@ -1,22 +1,11 @@
-import {casebooksPage} from './casebooks.js';
-import {campaignsPage} from './campaigns.js';
-import {activityPage} from './activity.js';
-import {settingsPage, applyAppearance} from './settings.js';
-import {atlasPage} from './atlas.js';
-import {communityPage} from './community.js';
+import {applyAppearance} from './appearance.js';
 import {home} from './home.js';
 import {h, button, notice, announce} from './ui.js';
 import {session, request} from './api.js';
-import {workbench} from './workbench.js';
-import {campaignLetterModelContext} from './campaign-letter.js';
-import {library, watches} from './library.js';
-import {playground} from './playground.js';
 import {tools, buildNavigation, installToolFinder} from './navigation.js';
 import {rememberDraft, shouldWarnBeforeExit} from './draft-state.js';
 import {hasUnsavedReportDrafts, clearReportDrafts} from './report-drafts.js';
 import {gardenSeed, GARDEN_PRACTICE} from './garden-practice.js';
-import {helpPage} from './help.js';
-import {comprehensionPage} from './comprehension.js';
 import {confirmAction} from './confirm-action.js';
 
 const view = document.getElementById('view');
@@ -51,7 +40,29 @@ async function openGarden(kind) {
   finally { setBusy(false); }
 }
 
-async function route() {
+// Only load code for the selected task. Never interpolate the URL into an import.
+const loadWorkbench = () => import('./workbench.js');
+const loadLibrary = () => import('./library.js');
+const loadPlayground = () => import('./playground.js');
+const loaders = new Map([
+  ['research', loadWorkbench], ['grants', loadWorkbench], ['meeting', loadWorkbench],
+  ['brief', async () => {
+    const [editor, letter] = await Promise.all([loadWorkbench(), import('./campaign-letter.js')]);
+    return {workbench: editor.workbench, campaignLetterModelContext: letter.campaignLetterModelContext};
+  }],
+  ['casebooks', () => import('./casebooks.js')],
+  ['campaigns', () => import('./campaigns.js')],
+  ['activity', () => import('./activity.js')],
+  ['library', loadLibrary], ['watches', loadLibrary],
+  ['explore', loadPlayground], ['search', loadPlayground],
+  ['atlas', () => import('./atlas.js')],
+  ['comprehension', () => import('./comprehension.js')],
+  ['tools', () => import('./community.js')],
+  ['settings', () => import('./settings.js')],
+  ['help', () => import('./help.js')]
+]);
+
+async function route(initialSettings) {
   if (appStopped) { history.replaceState(null, '', current); return; }
   if (busy || quitPending || appStopped) { history.replaceState(null, '', current); announce('Finish or cancel the current task before changing pages.'); return; }
   const hash = location.hash || '#home'; current = hash;
@@ -66,22 +77,25 @@ async function route() {
   view.firstElementChild?.dispose?.();
   view.replaceChildren(notice('Opening your workspace...'));
   try {
+    const load = loaders.get(id);
+    const page = load ? await load() : null;
+    if (sequence !== routeSequence || appStopped) return;
     const options = {setBusy, remember, seed: drafts.get(id) || {}, onOpenGarden: openGarden, example: new URLSearchParams(query || '').get('example') === '1',
       onDraftWithModel: payload => {
         remember('explore', {mode: 'templates', template: 'enquiry-letter', signatory: payload.signatory,
           sender_role: payload.sender_role, organisation: payload.organisation, contact_details: payload.contact_details,
           variables: {recipient: payload.recipient, questions: payload.questions,
-            context: campaignLetterModelContext(payload)}});
+            context: page.campaignLetterModelContext(payload)}});
         go('explore');
       }};
     let content;
-    if (['research', 'grants', 'brief', 'meeting'].includes(id)) content = await workbench(id, options);
-    else if (id === 'casebooks') content = await casebooksPage(options);
-    else if (id === 'campaigns') content = await campaignsPage(options);
-    else if (id === 'activity') content = await activityPage();
-    else if (id === 'library') content = await library({setBusy, onEditProject: payload => { remember(payload.workflow, payload, {dirty: true}); go(payload.workflow); }});
-    else if (id === 'watches') content = await watches(options);
-    else if (id === 'explore' || id === 'search') content = await playground({...options, pageId: id,
+    if (['research', 'grants', 'brief', 'meeting'].includes(id)) content = await page.workbench(id, options);
+    else if (id === 'casebooks') content = await page.casebooksPage(options);
+    else if (id === 'campaigns') content = await page.campaignsPage(options);
+    else if (id === 'activity') content = await page.activityPage();
+    else if (id === 'library') content = await page.library({setBusy, onEditProject: payload => { remember(payload.workflow, payload, {dirty: true}); go(payload.workflow); }});
+    else if (id === 'watches') content = await page.watches(options);
+    else if (id === 'explore' || id === 'search') content = await page.playground({...options, pageId: id,
       seed: id === 'search' ? {...options.seed, mode: 'search'} : options.seed,
       onUseSearchResults: ({query, result}) => {
         remember('research', {title: query, query, questions: query,
@@ -89,15 +103,15 @@ async function route() {
           sources: result.results.map(({title, url, content}) => ({title, url, content})), use_search: false, use_model: false}, {dirty: true});
         go('research');
       }});
-    else if (id === 'atlas') content = atlasPage(options);
-    else if (id === 'comprehension') content = comprehensionPage();
-    else if (id === 'tools') content = communityPage(options);
-    else if (id === 'settings') content = await settingsPage();
-    else if (id === 'help') content = helpPage({go, openGarden, checkConnection: () => request('/api/health')});
-    else content = home(go, drafts, (await request('/api/settings')).settings, openGarden);
+    else if (id === 'atlas') content = page.atlasPage(options);
+    else if (id === 'comprehension') content = page.comprehensionPage();
+    else if (id === 'tools') content = page.communityPage(options);
+    else if (id === 'settings') content = await page.settingsPage();
+    else if (id === 'help') content = page.helpPage({go, openGarden, checkConnection: () => request('/api/health')});
+    else content = home(go, drafts, initialSettings ?? (await request('/api/settings')).settings, openGarden);
     if (sequence !== routeSequence || appStopped) { content?.dispose?.(); return; }
     view.replaceChildren(content); document.getElementById('content').focus({preventScroll: true}); window.scrollTo(0, 0);
-  } catch (error) { if (sequence === routeSequence && !appStopped) view.replaceChildren(notice(error.message, 'error'), button('Try again', route)); }
+  } catch (error) { if (sequence === routeSequence && !appStopped) view.replaceChildren(notice(error.message, 'error'), button('Try again', () => route())); }
 }
 
 const theme = document.getElementById('theme-toggle');
@@ -115,7 +129,7 @@ theme.addEventListener('click', () => {
 document.querySelector('.skip-link').addEventListener('click', event => {
   event.preventDefault(); document.getElementById('content').focus();
 });
-window.addEventListener('hashchange', route);
+window.addEventListener('hashchange', () => route());
 window.addEventListener('beforeunload', event => { if (!appStopped && (shouldWarnBeforeExit(dirtyDrafts, busy || quitPending) || hasUnsavedReportDrafts())) { event.preventDefault(); event.returnValue = ''; } });
 session().then(value => {
   document.getElementById('version').textContent = `v${value.version} / Apache 2.0`;
@@ -183,4 +197,10 @@ session().then(value => {
     if (ownerNotice) ownerNotice.append(quit); else document.querySelector('.top-actions').append(quit);
   }
 }).catch(() => {});
-request('/api/settings').then(state => applyAppearance(state.settings)).catch(() => {}).finally(route);
+request('/api/settings').then(({settings}) => {
+  applyAppearance(settings);
+  return settings;
+}).catch(() => undefined).then(settings => {
+  // A hash change while preferences were loading already started navigation.
+  if (!routeSequence) route(settings);
+});

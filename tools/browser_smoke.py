@@ -7,6 +7,7 @@ No external model, search, personal data or audio service is contacted.
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import tempfile
@@ -27,7 +28,7 @@ def main(argv: list[str] | None = None) -> None:
     args = browser_arguments(__doc__, argv)
     from playwright.sync_api import expect, sync_playwright
 
-    artifacts = ROOT / 'browser-artifacts'
+    artifacts = Path(os.environ.get('SINTER_BROWSER_ARTIFACTS', ROOT / 'browser-artifacts'))
     artifacts.mkdir(exist_ok=True)
     errors, external = [], []
     with tempfile.TemporaryDirectory(prefix='sinter-browser-') as temp, patch.object(client, 'search', side_effect=AssertionError('Unexpected remote search')), patch.object(client, 'chat', side_effect=AssertionError('Unexpected remote model')):
@@ -50,6 +51,14 @@ def main(argv: list[str] | None = None) -> None:
                 context.route('**/*', guard)
                 page.goto(base)
                 expect(page.get_by_role('heading', name='Your next piece of work starts here.', exact=True)).to_be_visible()
+                # A fresh Overview should not download editors, providers or saved projects.
+                resources = page.evaluate('''() => performance.getEntriesByType('resource')
+                    .map(entry => new URL(entry.name).pathname)''')
+                assert resources.count('/api/settings') == 1, resources
+                assert not set(resources).intersection({
+                    '/static/workbench.js', '/static/campaigns.js', '/static/casebooks.js',
+                    '/static/settings.js', '/static/playground.js', '/static/reports.js',
+                }), resources
                 page.get_by_role('link', name='Skip to main content').focus()
                 expect(page.get_by_role('link', name='Skip to main content')).to_be_focused()
                 page.keyboard.press('Enter')
