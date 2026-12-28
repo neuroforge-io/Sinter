@@ -148,3 +148,19 @@ def test_rejected_or_failed_generation_is_not_retried(failure):
         with pytest.raises(client.APIError):
             tool_guide.suggest({"question": "Help me write a letter"})
         post.assert_called_once()
+
+
+@pytest.mark.parametrize("response,expected", [
+    ("Reopen Saved Report", ["reopen", "saved", "report"]),
+    ("Open Saved Report", None),
+    ("reopen saved report!", None),
+    ("reopen reopen", None),
+])
+def test_extraction_is_limited_to_a_subset_of_user_words(response, expected):
+    with (
+        patch.object(client, "_get", return_value={"data": [free_item()]}),
+        patch.object(client, "_post", return_value=reply(response)),
+    ):
+        answer = tool_guide.suggest({"question": "Where do I reopen my saved report?"})
+    assert answer.get("keywords") == expected
+    assert answer["tool"] is None

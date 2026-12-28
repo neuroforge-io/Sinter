@@ -40,6 +40,8 @@ def check_tool_guide(page, expect):
         expect(answer).to_contain_text("Meeting minutes")
         suggest.assert_called_once_with({"question": question})
         assert page.url.endswith("/")
+        search.fill("Can I get an agenda ready for our next committee meeting?")
+        expect(finder.locator(".finder-result").first).to_contain_text("Briefs & letters")
         search.fill("utterly-nonexistent-workflow")
         expect(answer).to_be_empty()
         expect(finder.locator(".finder-result")).to_have_count(0)

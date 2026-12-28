@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 from . import client
 from .operations import budget
 
@@ -23,8 +25,9 @@ TOOLS = {
     "help": "learn to use Sinter",
 }
 GUIDE = (
-    "Select one Sinter tool for the user's task. Reply with only its ID, "
-    "or unknown if none fits.\n"
+    "Select one Sinter tool for the user's task. Reply with its ID alone, "
+    "or extract two to eight keywords copied from the question. "
+    "If unrelated, reply unknown.\n"
     + "\n".join(f"{key} = {detail}" for key, detail in TOOLS.items())
 )
 
@@ -53,4 +56,12 @@ def suggest(body: dict) -> dict:
     ):
         result = client.require_complete(client.chat(messages, 64), 64)
     answer = result.content.strip().lower()
-    return {"tool": answer if answer in TOOLS else None, "model": result.model}
+    result_data = {"tool": answer if answer in TOOLS else None, "model": result.model}
+    # Some replies are extracts, not IDs. Never return generated prose, URLs
+    # or commands. Only reuse a short subset of words already typed locally.
+    if answer not in TOOLS and re.fullmatch(r"[a-z]+(?: [a-z]+){1,7}", answer):
+        supplied = set(re.findall(r"[a-z]+", question.lower()))
+        words = list(dict.fromkeys(answer.split()))
+        if len(words) >= 2 and supplied.issuperset(words):
+            result_data["keywords"] = words
+    return result_data

@@ -11,10 +11,10 @@ export const tools = [
   ...(globalThis.sinterBrowser ? [{id: 'search', label: 'Search the web', group: 'CREATE', icon: '⌕', description: 'Find public sources and use their snippets in a research brief', keywords: 'web internet search sources'}] : []),
   {id: 'research', label: 'Research a topic', group: 'CREATE', icon: '⌕', description: 'Find source highlights, citations and gaps to investigate', keywords: 'research evidence sources search'},
   {id: 'grants', label: 'Find funding', group: 'CREATE', icon: '◇', description: 'Discover opportunities and check requirements', keywords: 'grants money fund eligibility'},
-  {id: 'brief', label: 'Briefs & letters', group: 'CREATE', icon: '↗', description: 'Prepare an enquiry, briefing or agenda item', keywords: 'enquiry email writing draft letter agenda'},
-  {id: 'meeting', label: 'Meeting minutes', group: 'CREATE', icon: '≋', description: 'Review a transcript and prepare traceable minutes', keywords: 'audio speech recording transcript speakers voice transcription'},
+  {id: 'brief', label: 'Briefs & letters', group: 'CREATE', icon: '↗', description: 'Prepare an enquiry, briefing or agenda item', keywords: 'enquiry email writing draft letter agenda', outputs: ['agenda', 'letter', 'brief']},
+  {id: 'meeting', label: 'Meeting minutes', group: 'CREATE', icon: '≋', description: 'Review a transcript and prepare traceable minutes', keywords: 'audio speech recording transcript speakers voice transcription', outputs: ['minutes', 'transcript']},
   {id: 'comprehension', label: 'Comprehension lab', group: 'EXPLORE', icon: '✎', description: 'Teach a lesson, inspect understanding and transfer a capability', keywords: 'education lesson concept comprehension transfer capability situation'},
-  {id: 'tools', label: 'Community tools', group: 'EXPLORE', icon: '⊞', description: 'Compare wording or build a plan and calendar', keywords: 'compare difference diff event volunteer action register calendar'},
+  {id: 'tools', label: 'Community tools', group: 'EXPLORE', icon: '⊞', description: 'Compare wording or build a plan and calendar', keywords: 'compare versions documents difference diff event volunteer action register calendar'},
   {id: 'watches', label: 'Search watches', group: 'EXPLORE', icon: '◉', description: 'Keep track of changes in repeat searches', keywords: 'monitor schedule alerts funding'},
   {id: 'explore', label: 'Explore AI', group: 'EXPLORE', icon: '✧', description: 'Chat, search or use a guided drafting template', keywords: 'chat ai model templates recipes consultation newsletter enquiry erais'},
   {id: 'atlas', label: 'Knowledge atlases', group: 'EXPLORE', icon: '⋈', description: 'Inspect cited material from an RKC atlas', keywords: 'rkc knowledge compile context'},
@@ -42,7 +42,10 @@ export function matchingTools(query) {
     const text = (tool.keywords + ' ' + tool.description).toLowerCase();
     let score = 0;
     for (const word of words) {
-      if (title.includes(word)) score += 3;
+      if (tool.outputs?.includes(word)) score += 7;
+      else if (title.split(/[^a-z]+/).includes(word)) score += 5;
+      else if (tool.keywords.split(' ').includes(word)) score += 3;
+      else if (title.includes(word)) score += 2;
       else if (text.includes(word)) score += 1;
     }
     return {tool, score};
@@ -80,12 +83,15 @@ export function installToolFinder(go, isBusy) {
     try {
       const answer = await request('/api/tool-guide', {data: {question}, signal: controller.signal});
       if (pending !== controller || !dialog.open) return;
-      const match = tools.find(tool => tool.id === answer?.tool);
+      const extracted = Array.isArray(answer?.keywords);
+      const match = extracted ? matchingTools(answer.keywords.join(' '))[0]
+        : tools.find(tool => tool.id === answer?.tool);
       if (!match || answer.model !== 'neuroforge/erais:free') {
         suggestion.textContent = 'ERAIS did not identify a tool. Choose a local result or try a keyword.';
         return;
       }
-      suggestion.replaceChildren(h('strong', {}, 'ERAIS Free · unverified suggestion'),
+      suggestion.replaceChildren(h('strong', {}, extracted
+        ? 'Local match using ERAIS keywords · check before use' : 'ERAIS Free · unverified suggestion'),
         button(match.label, () => { dialog.close(); go(match.id); }, 'quiet'),
         h('small', {}, match.description));
     } catch {
